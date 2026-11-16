@@ -53,6 +53,19 @@ CHOKEPOINTS = [
     "https://www.marinetraffic.com/en/ais/home/centerx:29.7/centery:30.3/zoom:7"  # Suez
 ]
 
+# Further chokepoints, counted by get_chokepoint_transits (selfhost/db/03_chokepoint_transits.sql): views over
+# the zones of each fence, scraped and stored like the ones above.
+CHOKEPOINTS += [
+    "https://www.marinetraffic.com/en/ais/home/centerx:100.2/centery:3.8/zoom:9",   # Malacca, northern strait (west zone)
+    "https://www.marinetraffic.com/en/ais/home/centerx:102.6/centery:2.0/zoom:9",   # Malacca, southern strait (east zone)
+    "https://www.marinetraffic.com/en/ais/home/centerx:19.3/centery:-35.3/zoom:7",  # Cape of Good Hope
+    "https://www.marinetraffic.com/en/ais/home/centerx:-79.7/centery:9.12/zoom:10", # Panama Canal
+    "https://www.marinetraffic.com/en/ais/home/centerx:29.05/centery:41.12/zoom:10", # Bosporus
+    "https://www.marinetraffic.com/en/ais/home/centerx:11.8/centery:56.4/zoom:9",   # Danish Straits, Kattegat (north zones)
+    "https://www.marinetraffic.com/en/ais/home/centerx:11.9/centery:54.95/zoom:9",  # Danish Straits, western Baltic (south zones)
+]
+CHOKEPOINT_GATES = ['suez', 'malacca', 'cape', 'panama', 'bosporus', 'danish']   # gates in chokepoint_fences
+
 #CHOKEPOINTS = ['https://www.marinetraffic.com/en/ais/home/centerx:56.7/centery:26.6/zoom:10']
 
 supabase = get_client()
@@ -354,6 +367,27 @@ def export_stats():
     except Exception as e:
         print(f"get_bab_el_mandeb_transits_new failed: {e}")
         bab_crossings = []
+
+    # Suez, Malacca, Cape of Good Hope, Panama, Bosporus, Danish Straits (selfhost/db/03_chokepoint_transits.sql)
+    for gate in CHOKEPOINT_GATES:
+        try:
+            res = rpc_with_retry(lambda: supabase.rpc('get_chokepoint_transits', {'p_gate': gate, 'since_date': since_date}).execute())
+            fresh = [
+                {
+                    "gate": gate,
+                    "vessel_name": r['vessel_name'],
+                    "dwt": str(r['dwt']),
+                    "ship_id": str(r['ship_id']),
+                    "vessel_class": r['vessel_class'],
+                    "transit_time": r['transit_time'],
+                    "transit_direction": r['transit_direction']
+                } for r in res.data
+            ]
+            if fresh:
+                supabase.from_("chokepoint_crossings").upsert(fresh, on_conflict="gate,transit_time,ship_id").execute()
+            print(f"{gate} crossings: {len(fresh)} in the last 8 days.")
+        except Exception as e:
+            print(f"get_chokepoint_transits({gate}) failed: {e}")
 
     try:
         dormant_res = rpc_with_retry(lambda: supabase.rpc('get_dormant_vessels', {}).execute())
