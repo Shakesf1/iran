@@ -7,7 +7,8 @@ secret, carrying only a `role` claim that PostgREST maps to a Postgres role.
 
 Usage:
     pip install pyjwt
-    PGRST_JWT_SECRET=... python3 gen_jwt.py
+    PGRST_JWT_SECRET=... python3 gen_jwt.py              # ANON_KEY and SERVICE_ROLE_KEY
+    PGRST_JWT_SECRET=... python3 gen_jwt.py ir_reader    # a key for another role (db/04_ir_reader_role.sql)
 """
 import datetime
 import os
@@ -22,7 +23,7 @@ if not secret or len(secret) < 32:
 iat = datetime.datetime.now(datetime.timezone.utc)
 exp = iat + datetime.timedelta(days=3650)  # 10 years, matches Supabase's own long-lived keys
 
-for role in ("anon", "service_role"):
+for role in (sys.argv[1:] or ["anon", "service_role"]):
     payload = {"role": role, "iss": "warescalation-selfhost", "iat": int(iat.timestamp()), "exp": int(exp.timestamp())}
     token = jwt.encode(payload, secret, algorithm="HS256")
     print(f"{role.upper()}_KEY={token}")
