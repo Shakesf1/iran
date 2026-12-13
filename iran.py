@@ -181,6 +181,13 @@ if __name__ == "__main__":
         # 1. Load data
         events_data = events_res.json().get('events', [])
         df = pd.DataFrame(events_data)
+        # The API only returns a recent rolling window; it can be empty, which
+        # yields a column-less DataFrame. Ensure the columns used below exist.
+        for col in ('timestamp', 'origin', 'location', 'type'):
+            if col not in df.columns:
+                df[col] = pd.Series(dtype='object')
+        if df.empty:
+            print("⚠️ No events returned by API; skipping hourly/daily event charts")
         df['timestamp'] = pd.to_datetime(df['timestamp'], format='ISO8601', utc=True)
 
         # 2. Refined Origin Logic
